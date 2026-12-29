@@ -119,12 +119,15 @@ def _stats(overview: Overview, now: datetime, notice: Optional[Notice] = None) -
 
 
 def _next_fact(scheduled: Notice, now: datetime) -> Fact:
-    return Fact("下次预告", _due(scheduled), f"{within(scheduled.due, now)}，{_type(scheduled)}")
+    zone = f"{settings.TIMEZONE_NAME}，" if scheduled.due else ""
+    return Fact("下次预告", _due(scheduled), f"{zone}{within(scheduled.due, now)}，{_type(scheduled)}")
 
 
 def _last_fact(overview: Overview, now: datetime) -> List[Fact]:
     last = overview.status.latest
-    return [Fact("上次重置", format_time(last.time), f"{ago(last.time, now)}，{_type(last)}")] if last else []
+    if not last:
+        return []
+    return [Fact("上次重置", format_time(last.time), f"{settings.TIMEZONE_NAME}，{ago(last.time, now)}，{_type(last)}")]
 
 
 def _reset(notice: Notice, overview: Overview, now: datetime) -> dict:
@@ -193,9 +196,10 @@ def _current(overview: Overview, now: datetime) -> dict:
     else:
         facts.append(Fact("下次预告", "暂无"))
     if status.watch:
-        chance = "" if status.watch.chance is None else f"，概率 {status.watch.chance}%"
-        facts.append(Fact("AI 预测", ("强烈迹象" if status.watch.strong else "有迹象") + chance,
-                          f"预计 {_due(status.watch)}，仅供参考"))
+        watch = status.watch
+        chance = "" if watch.chance is None else f"，概率 {watch.chance}%"
+        due = f"预计{settings.TIMEZONE_NAME} {_due(watch)}" if watch.due else "预计时间未知"
+        facts.append(Fact("AI 预测", ("强烈迹象" if watch.strong else "有迹象") + chance, f"{due}，仅供参考"))
     fill = (now - last.time) / timedelta(days=status.avg_days) if last and status.avg_days else 0
     return dict(
         scene="day",
